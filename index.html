@@ -75,6 +75,12 @@ details summary{cursor:pointer;font-weight:700;color:var(--blue);min-height:32px
 dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:560px;width:calc(100% - 1.5rem);max-height:92vh;color:var(--ink)}
 dialog::backdrop{background:rgba(20,30,45,.55)}
 dialog .in{padding:1.25rem;display:grid;gap:1rem}
+.rr{display:grid;gap:.9rem}
+.rr dl{margin:0;display:grid;grid-template-columns:1fr auto;font-size:1.3rem}
+.rr dt,.rr dd{margin:0;padding:.45rem 0;border-bottom:1px solid var(--line)}
+.rr dd{font-weight:700;text-align:right}
+.rr .sumline{display:flex;flex-wrap:wrap;gap:.25rem 2.5rem}
+.rr .sumline b{display:block;font-size:2.6rem;line-height:1.1;color:var(--red)}
 /* Abstimmung */
 .phone{max-width:560px;margin:0 auto;padding:1rem 1rem 7rem}
 .phone header{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;margin-bottom:1rem}
@@ -2491,7 +2497,7 @@ let S=null,net=null,online=0,tab="live",seen=new Map(),sortRank=false;
 const save=()=>{S.saveFail=false;if(!store.set(HOST,S))S.saveFail=true};
 const votesOf=r=>S.votes[r]||{};
 const nVotes=r=>Object.keys(votesOf(r)).length;
-const expected=()=>Math.max(1,S.jury-(S.skip?1:0));
+const expected=()=>Math.max(1,S.jury-1);
 const joinUrl=()=>location.href.split("#")[0]+"#r="+S.room+"&k="+S.key;
 
 function setup(){
@@ -2499,9 +2505,8 @@ function setup(){
   app.innerHTML=`<main class="setup"><div><h1>Vorlesewettbewerb</h1><p class="soft">Die Klasse bewertet per QR-Code, die App zählt zusammen.</p></div>
   ${old?`<div class="card row"><p style="flex:1;min-width:200px"><b>Es gibt eine gespeicherte Sitzung</b><br><span class="soft">${old.readers} Vorträge, ${Object.values(old.votes).reduce((a,v)=>a+Object.keys(v).length,0)} Stimmen</span></p><button class="btn main" id="resume">Fortsetzen</button></div>`:""}
   <form class="card" id="f">
-   <div class="field"><div><b>Wie viele stimmen ab?</b><br><span class="soft">Anzahl der Schülerinnen und Schüler</span></div>${stepper("jury",25,1,200,"Abstimmende")}</div>
+   <div class="field"><div><b>Wie viele sind in der Klasse?</b><br><span class="soft">Alle mitzählen, auch wer vorliest. Pro Vortrag gibt es dann eine Stimme weniger.</span></div>${stepper("jury",25,2,200,"Klassengröße")}</div>
    <div class="field"><div><b>Wie viele lesen vor?</b><br><span class="soft">Sie erscheinen nur als Nummer</span></div>${stepper("readers",5,1,60,"Vorträge")}</div>
-   <label class="check"><input type="checkbox" id="skip" checked><span>Wer vorliest, gehört zur Klasse und bewertet sich nicht selbst</span></label>
    <button class="btn ${old?"":"main"}" style="width:100%;margin-top:.5rem">${old?"Neue Sitzung starten":"Sitzung starten"}</button>
    ${old?'<p class="soft" style="margin-top:.6rem">Eine neue Sitzung löscht die gespeicherten Ergebnisse.</p>':""}
   </form>
@@ -2509,7 +2514,7 @@ function setup(){
   bindSteppers(app);
   if(old)$("#resume").onclick=()=>{S=old;startHost()};
   $("#f").onsubmit=e=>{e.preventDefault();
-    const go=()=>{S={room:rnd(9),key:rnd(16),jury:+$("#jury").value,readers:+$("#readers").value,skip:$("#skip").checked,cur:1,open:false,votes:{},devs:[],man:0};save();startHost()};
+    const go=()=>{S={room:rnd(9),key:rnd(16),jury:+$("#jury").value,readers:+$("#readers").value,cur:1,open:false,votes:{},devs:[],man:0};save();startHost()};
     old?ask("Neue Sitzung starten?","Die Ergebnisse der gespeicherten Sitzung werden gelöscht.","Löschen und neu starten",go):go()};
 }
 function ask(title,text,label,go){
@@ -2530,6 +2535,7 @@ function hostMsg(m){
   if(!seat)res="full";
   else if(had&&had.ts===m.ts)res="ok";
   else if(!S.open||m.r!==S.cur)res="closed";
+  else if(!had&&nVotes(m.r)>=expected())res="max";
   else if(!had||m.ts>had.ts){(S.votes[m.r]=S.votes[m.r]||{})[m.dev]={v:m.v,ts:m.ts};save()}
   net.send("a/"+m.dev,{t:"ack",r:m.r,ts:m.ts,res});
   paintLive();
@@ -2549,12 +2555,13 @@ function buildLive(){
   const q=qrcode(0,"M");q.addData(joinUrl());q.make();
   $("#live").innerHTML=`<div class="live"><section class="card qr">${q.createSvgTag({cellSize:8,margin:24,scalable:true})}<h2>Scannen und mitbewerten</h2><p class="soft" id="devs"></p><button class="link" id="copy" style="text-align:center">Link kopieren</button></section>
   <section class="card now"><div><p class="big" id="who"></p><p class="soft" id="stat" style="margin-top:.4rem"></p></div>
-  <div><p class="count" id="cnt"></p><p style="margin:.3rem 0 .7rem">Stimmen abgegeben</p><div class="prog"><i id="pg"></i></div></div>
+  <div id="rr" hidden></div><div id="cbox"><p class="count" id="cnt"></p><p style="margin:.3rem 0 .7rem">Stimmen abgegeben</p><div class="prog"><i id="pg"></i></div></div>
   <div class="row"><button class="btn" id="tog"></button><button class="btn" id="next"></button></div></section></div>
   <section class="card"><h2 style="margin-bottom:.8rem">Vorträge</h2><div class="chips" id="chips"></div></section>
   <details class="card"><summary>Weitere Optionen</summary>
-   <div class="field"><div><b>Abstimmende</b><br><span class="soft">So viele Geräte werden höchstens zugelassen</span></div>${stepper("jury2",S.jury,1,200,"Abstimmende")}</div>
+   <div class="field"><div><b>Klassengröße</b><br><span class="soft">Pro Vortrag zählt eine Stimme weniger</span></div>${stepper("jury2",S.jury,2,200,"Klassengröße")}</div>
    <div class="field"><div><b>Vorträge</b></div>${stepper("readers2",S.readers,1,60,"Vorträge")}</div>
+   <label class="check"><input type="checkbox" id="showres" ${S.hideRes?"":"checked"}><span>Ergebnis nach jedem Vortrag anzeigen</span></label>
    <div class="row" style="padding-top:1rem"><button class="btn" id="man">Stimme ohne Handy eintragen</button><button class="btn" id="clr">Stimmen dieses Vortrags löschen</button><button class="btn" id="end">Sitzung löschen</button></div></details>`;
   $("#copy").onclick=async e=>{try{await navigator.clipboard.writeText(joinUrl());e.target.textContent="Link kopiert"}catch(_){prompt("Link zum Kopieren:",joinUrl())}};
   $("#tog").onclick=()=>{S.open=!S.open;upd()};
@@ -2565,6 +2572,7 @@ function buildLive(){
     const last=Math.max(1,S.cur,...Object.keys(S.votes).filter(r=>nVotes(r)).map(Number));
     S.readers=Math.max(+$("#readers2").value,last);
     $("#jury2").value=S.jury;$("#readers2").value=S.readers;upd()});
+  $("#showres").onchange=e=>{S.hideRes=!e.target.checked;upd()};
   $("#man").onclick=manual;
   $("#clr").onclick=()=>ask(`Stimmen für Vortrag ${S.cur} löschen?`,"Danach kann neu abgestimmt werden.","Stimmen löschen",()=>{delete S.votes[S.cur];S.open=false;upd()});
   $("#end").onclick=()=>ask("Sitzung löschen?","Alle Stimmen und Ergebnisse werden von diesem Gerät gelöscht.","Sitzung löschen",async()=>{S.open=false;await net?.send("s",{t:"end",ts:Date.now()});store.del(HOST);setTimeout(()=>location.reload(),400)});
@@ -2577,8 +2585,13 @@ function paintLive(){
   $("#stat").textContent=S.saveFail?"Achtung: Der Browser speichert nichts. Diese Seite nicht schließen.":S.open?"Abstimmung läuft":n?"Abstimmung beendet":"Abstimmung noch nicht gestartet";
   $("#cnt").innerHTML=`${n} <small>von ${x}</small>`;
   $("#pg").style.width=Math.min(100,n/x*100)+"%";
+  const done=!S.open&&n>0&&!S.hideRes,x1=done&&results()[S.cur-1];
+  $("#rr").hidden=!done;$("#cbox").hidden=done;
+  if(done)$("#rr").innerHTML=`<div class="rr"><h2>Ergebnis Vortrag ${S.cur}</h2><dl>${KRITERIEN.map((k,i)=>`<dt><span class="mark">${esc(k.name)}</span></dt><dd>${num(x1.avg[i])}</dd>`).join("")}</dl><div class="sumline"><p><b>${num(x1.tot,2)}</b>Durchschnitt von ${MAX}</p><p><b>${x1.sum}</b>Punktesumme</p><p><b>${n}</b>${n===1?"Stimme":"Stimmen"}</p></div></div>`;
+  $("#man").disabled=n>=x;
   const t=$("#tog"),nx=$("#next");
-  t.textContent=S.open?"Abstimmung beenden":n?"Wieder öffnen":"Abstimmung starten";
+  nx.hidden=S.open;
+  t.textContent=S.open?(S.hideRes?"Abstimmung beenden":"Beenden und Ergebnis zeigen"):n?"Wieder öffnen":"Abstimmung starten";
   t.className="btn "+(S.open?"stop":n?"":"main");
   nx.textContent=S.cur<S.readers?`Weiter zu Vortrag ${S.cur+1}`:"Zu den Ergebnissen";
   nx.className="btn "+(!S.open&&n?"main":"");
@@ -2617,13 +2630,13 @@ function paintRes(){
 /* ---------- Handy ---------- */
 async function voter(room,key){
   const K="vorlesen-"+room;let me=store.get(K)||{dev:rnd(9),votes:{}};store.set(K,me);
-  let st=null,last=0,full=false,ended=false,n=null,on=0,pend=null,edit=false,pause=0,view="",note="";
+  let st=null,last=0,full=false,ended=false,n=null,on=0,pend=null,edit=false,block=0,view="",note="";
   const put=()=>store.set(K,me);
   const hello=()=>n&&n.send("v",{t:"hello",dev:me.dev});
   const msg=(h,p,x="")=>`<main class="phone"><div class="msg" role="status"><h2>${h}</h2><p class="soft">${p}</p>${x}</div></main>`;
   function paint(){
     const cur=st&&st.cur,v=st&&me.votes[cur];
-    let w=ended?"end":full?"full":!st?(on?"wait":"conn"):pend?"send":!st.open?"closed"+cur+!!v:pause===cur?"pause"+cur:v&&!edit?"done"+cur:"form"+cur;
+    let w=ended?"end":full?"full":!st?(on?"wait":"conn"):pend?"send":!st.open?"closed"+cur+!!v:block===cur?"block"+cur:v&&!edit?"done"+cur:"form"+cur;
     if(w!=="end"&&w!=="full"&&st&&Date.now()-last>75000)w="lost";
     if(w===view)return;view=w;
     if(w==="end")app.innerHTML=msg("Fertig!","Die Abstimmung ist beendet. Danke fürs Mitmachen.");
@@ -2632,12 +2645,11 @@ async function voter(room,key){
     else if(w==="wait"||w==="lost")app.innerHTML=msg("Warte auf die Lehrkraft …","Lass diese Seite offen, es geht automatisch weiter.");
     else if(w==="send")app.innerHTML=msg("Wird gesendet …","Lass diese Seite kurz offen.");
     else if(w.startsWith("closed"))app.innerHTML=msg(note||(v?"Deine Stimme zählt":"Gleich geht es los"),v?"Warte auf den nächsten Vortrag.":`Hör bei Vortrag ${cur} gut zu. Die Bewertung erscheint hier automatisch.`);
-    else if(w.startsWith("pause")){app.innerHTML=msg("Du bist dran!","Wenn du selbst vorliest, stimmst du bei diesem Vortrag nicht ab.",'<button class="link" id="back">Doch abstimmen</button>');$("#back").onclick=()=>{pause=0;paint()}}
+    else if(w.startsWith("block")){app.innerHTML=msg("Alle Stimmen sind schon da",`Für Vortrag ${cur} haben bereits alle Zuhörenden abgestimmt.`,'<button class="link" id="back">Noch einmal versuchen</button>');$("#back").onclick=()=>{block=0;paint()}}
     else if(w.startsWith("done")){app.innerHTML=msg("Stimme abgegeben",`Deine Punkte für Vortrag ${cur}`,`<p class="sum">${v.reduce((a,b)=>a+b,0)}</p><p class="soft">von ${MAX}</p><button class="link" id="ed">Bewertung ändern</button>`);$("#ed").onclick=()=>{edit=true;paint()}}
     else{
-      app.innerHTML=`<main class="phone"><header><h1>Vortrag ${cur}</h1><span class="soft">von ${st.n}</span></header><form>${formHtml(v)}<button type="button" class="link" id="self">Ich lese gerade selbst vor</button><div class="send"><button class="btn main" id="go"></button></div></form></main>`;
+      app.innerHTML=`<main class="phone"><header><h1>Vortrag ${cur}</h1><span class="soft">von ${st.n}</span></header><form>${formHtml(v)}<div class="send"><button class="btn main" id="go"></button></div></form></main>`;
       const f=$("form");bindForm(f,$("#go"),"Stimme abgeben");
-      $("#self").onclick=()=>{pause=cur;paint();scrollTo(0,0)};
       f.onsubmit=e=>{e.preventDefault();note="";pend={t:"vote",dev:me.dev,r:cur,v:readForm(f),ts:Math.max(Date.now(),((pend&&pend.ts)||0)+1)};n.send("v",pend);paint();scrollTo(0,0)};
       scrollTo(0,0);
     }
@@ -2645,11 +2657,11 @@ async function voter(room,key){
   paint();
   try{
     n=await connect(room,key,["s","a/"+me.dev],m=>{
-      if(m.t==="state"){if(st&&m.ts<st.ts)return;if(!st||st.cur!==m.cur||st.open!==m.open){edit=false;if(m.open)note=""}st=m;last=Date.now()}
+      if(m.t==="state"){if(st&&m.ts<st.ts)return;if(!st||st.cur!==m.cur||st.open!==m.open){edit=false;block=0;if(m.open)note=""}st=m;last=Date.now()}
       else if(m.t==="end"){ended=true;store.del(K)}
       else if(m.t==="seat"){const was=full;full=!m.ok;if(was&&!full)hello()}
       else if(m.t==="ack"&&pend&&m.ts===pend.ts){
-        if(m.res==="ok"){me.votes[pend.r]=pend.v;put()}else if(m.res==="full")full=true;else{note="Zu spät – die Abstimmung war schon beendet";view=""}
+        if(m.res==="ok"){me.votes[pend.r]=pend.v;put()}else if(m.res==="full")full=true;else if(m.res==="max")block=pend.r;else{note="Zu spät – die Abstimmung war schon beendet";view=""}
         pend=null;edit=false}
       paint();
     },(c,fresh)=>{on=c;if(fresh)hello();paint()});
