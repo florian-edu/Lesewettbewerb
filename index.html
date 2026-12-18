@@ -2521,10 +2521,11 @@ function ask(title,text,label,go){
   dlg.innerHTML=`<div class="in"><h2>${title}</h2><p>${text}</p><div class="row"><button class="btn main" id="y">${label}</button><button class="btn" id="n">Abbrechen</button></div></div>`;
   $("#y").onclick=()=>{dlg.close();go()};$("#n").onclick=()=>dlg.close();dlg.showModal();
 }
-const pushState=()=>net&&net.send("s",{t:"state",ts:Date.now(),n:S.readers,cur:S.cur,open:S.open});
+const pushState=()=>net&&net.send("s",{t:"state",ts:Date.now(),n:S.readers,cur:S.cur,open:S.open,g:S.g||0});
 function hostMsg(m){
   if(!m||typeof m.dev!=="string"||m.dev.length>40)return;
   if(m.t!=="hello"&&m.t!=="vote")return;
+  if(m.t==="vote"&&(m.g||0)!==(S.g||0)){pushState();return}
   let seat=S.devs.includes(m.dev);
   if(!seat&&S.devs.length<S.jury){S.devs.push(m.dev);seat=true;save()}
   if(seat)seen.set(m.dev,Date.now());
@@ -2541,9 +2542,10 @@ function hostMsg(m){
   paintLive();
 }
 async function startHost(){
-  app.innerHTML=`<header class="bar noprint"><h1>Vorlesewettbewerb</h1><div class="tabs" role="tablist"><button role="tab" data-t="live">Abstimmung</button><button role="tab" data-t="res">Ergebnisse</button></div><div class="net" role="status"><i class="dot" id="dot"></i><span id="nett">Verbinde …</span></div></header>
+  app.innerHTML=`<header class="bar noprint"><h1>Vorlesewettbewerb</h1><div class="tabs" role="tablist"><button role="tab" data-t="live">Abstimmung</button><button role="tab" data-t="res">Ergebnisse</button></div><div class="net" role="status"><i class="dot" id="dot"></i><span id="nett">Verbinde …</span></div><button class="btn" id="again">Von vorne beginnen</button></header>
   <main class="wrap" id="live"></main><main class="wrap" id="res" hidden></main>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>show(b.dataset.t));
+  $("#again").onclick=restart;
   buildLive();show("live");
   try{
     net=await connect(S.room,S.key,["v"],hostMsg,(n,fresh)=>{online=n;$("#dot").className="dot"+(n?" on":"");$("#nett").textContent=n?"Verbunden":"Keine Verbindung – neuer Versuch läuft";if(fresh)pushState()});
@@ -2599,6 +2601,17 @@ function paintLive(){
   $("#devs").textContent=`${act} ${act===1?"Gerät":"Geräte"} verbunden`+(S.devs.length>=S.jury?` · alle ${S.jury} Plätze belegt`:"");
   $("#chips").innerHTML=Array.from({length:S.readers},(_,i)=>{const r=i+1,c=nVotes(r);return`<button class="chip ${c?"has":""}" data-r="${r}" aria-current="${r===S.cur}" aria-label="Vortrag ${r}, ${c} Stimmen">${r}<span>${c?c+" St.":"offen"}</span></button>`}).join("");
 }
+function restart(){
+  const c=Object.keys(S.votes).reduce((a,k)=>a+nVotes(k),0);
+  dlg.innerHTML=`<form class="in"><h2>Von vorne beginnen?</h2><p>${c?`${c===1?"Die bisher abgegebene Stimme wird":`Alle ${c} bisher abgegebenen Stimmen werden`} gelöscht. `:""}Der QR-Code bleibt gleich, niemand muss neu scannen.</p>
+  <div><div class="field"><div><b>Klassengröße</b><br><span class="soft">Alle mitzählen, auch wer vorliest</span></div>${stepper("jury3",S.jury,2,200,"Klassengröße")}</div><div class="field"><div><b>Vorträge</b></div>${stepper("readers3",S.readers,1,60,"Vorträge")}</div></div>
+  <div class="row"><button class="btn stop" id="ry">${c?"Löschen und von vorne beginnen":"Von vorne beginnen"}</button><button type="button" class="btn" id="rn">Abbrechen</button></div></form>`;
+  bindSteppers(dlg);$("#rn").onclick=()=>dlg.close();
+  $("form",dlg).onsubmit=e=>{e.preventDefault();
+    Object.assign(S,{jury:+$("#jury3").value,readers:+$("#readers3").value,cur:1,open:false,votes:{},devs:[],man:0,g:(S.g||0)+1});
+    seen.clear();dlg.close();$("#jury2").value=S.jury;$("#readers2").value=S.readers;save();pushState();show("live")};
+  dlg.showModal();
+}
 function manual(){
   const r=S.cur;
   dlg.innerHTML=`<form class="in"><h2>Vortrag ${r}: Stimme eintragen</h2><div>${formHtml()}</div><div class="row"><button class="btn main" id="ms"></button><button type="button" class="btn" id="mc">Abbrechen</button></div></form>`;
@@ -2650,14 +2663,14 @@ async function voter(room,key){
     else{
       app.innerHTML=`<main class="phone"><header><h1>Vortrag ${cur}</h1><span class="soft">von ${st.n}</span></header><form>${formHtml(v)}<div class="send"><button class="btn main" id="go"></button></div></form></main>`;
       const f=$("form");bindForm(f,$("#go"),"Stimme abgeben");
-      f.onsubmit=e=>{e.preventDefault();note="";pend={t:"vote",dev:me.dev,r:cur,v:readForm(f),ts:Math.max(Date.now(),((pend&&pend.ts)||0)+1)};n.send("v",pend);paint();scrollTo(0,0)};
+      f.onsubmit=e=>{e.preventDefault();note="";pend={t:"vote",g:st.g||0,dev:me.dev,r:cur,v:readForm(f),ts:Math.max(Date.now(),((pend&&pend.ts)||0)+1)};n.send("v",pend);paint();scrollTo(0,0)};
       scrollTo(0,0);
     }
   }
   paint();
   try{
     n=await connect(room,key,["s","a/"+me.dev],m=>{
-      if(m.t==="state"){if(st&&m.ts<st.ts)return;if(!st||st.cur!==m.cur||st.open!==m.open){edit=false;block=0;if(m.open)note=""}st=m;last=Date.now()}
+      if(m.t==="state"){if(st&&m.ts<st.ts)return;if((me.g||0)!==(m.g||0)){me.g=m.g;me.votes={};put();pend=null;edit=false;block=0;note="";full=false;view="";hello()}if(!st||st.cur!==m.cur||st.open!==m.open){edit=false;block=0;if(m.open)note=""}st=m;last=Date.now()}
       else if(m.t==="end"){ended=true;store.del(K)}
       else if(m.t==="seat"){const was=full;full=!m.ok;if(was&&!full)hello()}
       else if(m.t==="ack"&&pend&&m.ts===pend.ts){

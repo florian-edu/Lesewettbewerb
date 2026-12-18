@@ -11,12 +11,17 @@ Die ganze App steckt in `index.html`.
 
 ## Ablauf im Unterricht
 
-1. Adresse am Lehrkraft-Gerät öffnen, Anzahl der Abstimmenden und der Vorträge wählen, Sitzung starten.
+1. Adresse am Lehrkraft-Gerät öffnen, Klassengröße (alle, auch wer vorliest) und Anzahl der Vorträge wählen, Sitzung starten.
 2. Den QR-Code zeigen. Einmal scannen genügt für alle Vorträge.
-3. Nach dem Vortrag **Abstimmung starten**, danach **Weiter zu Vortrag …**. Die Handys wechseln automatisch mit.
-4. Unter **Ergebnisse** stehen Durchschnitte, Punktesummen und Plätze, auch als Datei für Excel.
+3. **Abstimmung starten**, dann **Beenden und Ergebnis zeigen**: Das Ergebnis dieses Vortrags erscheint sofort zum Abschreiben (abschaltbar unter **Weitere Optionen**).
+4. **Weiter zu Vortrag …** öffnet die nächste Abstimmung. Die Handys wechseln automatisch mit.
+5. Unter **Ergebnisse** stehen Durchschnitte, Punktesummen und Plätze, auch als Datei für Excel.
 
 Die Lehrkraft-Seite muss während der Abstimmung geöffnet bleiben. Nach versehentlichem Schließen: Adresse im selben Browser öffnen und **Fortsetzen** wählen.
+
+Pro Vortrag nimmt die App höchstens Klassengröße minus 1 Stimmen an, denn wer vorliest, stimmt nicht ab.
+
+Falsche Zahl eingegeben? **Von vorne beginnen** (oben rechts, jederzeit) löscht alle Stimmen und lässt die Zahlen korrigieren. Der QR-Code bleibt gleich.
 
 ## Datenschutz und Technik
 
